@@ -16,6 +16,11 @@
   const W = canvas.width;
   const H = canvas.height;
 
+  const LEVEL_RULES = {
+    1: { requireIndirectOnly: false },
+    2: { requireIndirectOnly: true },
+  };
+
   const state = {
     level: 1,
     running: false,
@@ -157,6 +162,11 @@
   }
 
   function pumpBellows(index, boost = 16, scoreGain = 50) {
+    if (LEVEL_RULES[state.level]?.requireIndirectOnly) {
+      const bel = state.bellows[index];
+      if (bel) spawnParticles(bel.x, bel.y, "#64748b", 6);
+      return;
+    }
     const bel = state.bellows[index];
     if (!bel) return;
     bel.compression = 1;
