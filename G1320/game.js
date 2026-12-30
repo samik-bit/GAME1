@@ -102,8 +102,8 @@
         { id: 4, x1: 330, y1: 270, x2: 435, y2: 270, shape: "segment", state: "idle", resetState: "idle" },
       ];
       state.locks = [
-        { x: 295, y: 190, w: 18, h: 58, baseY: 190, amp: 44, speed: 1.5, phase: 0 },
-        { x: 565, y: 270, w: 18, h: 68, baseY: 270, amp: 95, speed: 1.9, phase: 1.4 },
+        { x: 295, y: 190, w: 18, h: 58, baseY: 190, amp: 44, speed: 1.5, phase: 0, cycleTimer: 0, hazardState: "recovery" },
+        { x: 565, y: 270, w: 18, h: 68, baseY: 270, amp: 95, speed: 1.9, phase: 1.4, cycleTimer: 2.0, hazardState: "recovery" },
       ];
     } else {
       state.bumpers = [
@@ -337,9 +337,17 @@
       }
     }
 
-    // Move silted floodgate locks
+    // Move silted floodgate locks and update warning -> active -> recovery cycle (6.0s total)
     for (const lock of state.locks) {
       lock.y = lock.baseY + Math.sin(state.elapsed * lock.speed + lock.phase) * lock.amp;
+      lock.cycleTimer = (lock.cycleTimer + dt) % 6.0;
+      if (lock.cycleTimer < 2.0) {
+        lock.hazardState = "recovery";
+      } else if (lock.cycleTimer < 3.5) {
+        lock.hazardState = "warning";
+      } else {
+        lock.hazardState = "active";
+      }
     }
 
     // Cool hearths over time; linked hearths equalize slightly
@@ -418,9 +426,10 @@
         reflectOffSegment(p, b);
       }
 
-      // Silted floodgate locks
+      // Silted floodgate locks (only clog pulses during active interval)
       let clogged = false;
       for (const lock of state.locks) {
+        if (lock.hazardState !== "active") continue;
         if (
           p.x + p.r > lock.x - lock.w / 2 &&
           p.x - p.r < lock.x + lock.w / 2 &&
@@ -582,13 +591,29 @@
       ctx.stroke();
     }
 
-    // Silted floodgate locks
+    // Silted floodgate locks (recovery / warning / active)
     for (const lock of state.locks) {
-      ctx.fillStyle = "#57534e";
-      ctx.strokeStyle = "#a8a29e";
-      ctx.lineWidth = 2;
-      ctx.fillRect(lock.x - lock.w / 2, lock.y - lock.h / 2, lock.w, lock.h);
-      ctx.strokeRect(lock.x - lock.w / 2, lock.y - lock.h / 2, lock.w, lock.h);
+      if (lock.hazardState === "recovery") {
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(lock.x - lock.w / 2, lock.y - lock.h / 2, lock.w, lock.h);
+        ctx.setLineDash([]);
+      } else if (lock.hazardState === "warning") {
+        ctx.fillStyle = "rgba(245, 158, 11, 0.25)";
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]);
+        ctx.fillRect(lock.x - lock.w / 2, lock.y - lock.h / 2, lock.w, lock.h);
+        ctx.strokeRect(lock.x - lock.w / 2, lock.y - lock.h / 2, lock.w, lock.h);
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = "#57534e";
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(lock.x - lock.w / 2, lock.y - lock.h / 2, lock.w, lock.h);
+        ctx.strokeRect(lock.x - lock.w / 2, lock.y - lock.h / 2, lock.w, lock.h);
+      }
     }
 
     // Air bladders (idle / selected / completed)
