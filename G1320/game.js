@@ -28,6 +28,8 @@
     dragStart: null,
     dragCurrent: null,
     activeBladderIndex: -1,
+    selectedBellowsIndex: 0,
+    heldKeys: new Set(),
     firstSuccess: false,
     pulses: [],
     particles: [],
@@ -49,6 +51,8 @@
     state.dragStart = null;
     state.dragCurrent = null;
     state.activeBladderIndex = -1;
+    state.selectedBellowsIndex = 0;
+    state.heldKeys.clear();
     state.firstSuccess = false;
 
     // Three linked forge hearths on the right side
@@ -121,9 +125,42 @@
     };
   }
 
+  function selectBellows(index) {
+    if (index < 0 || index >= state.bellows.length) return;
+    state.selectedBellowsIndex = index;
+  }
+
+  function pumpBellows(index, boost = 16, scoreGain = 50) {
+    const bel = state.bellows[index];
+    if (!bel) return;
+    bel.compression = 1;
+    state.firstSuccess = true;
+    for (const hid of bel.hearthIds) {
+      const hearth = state.hearths[hid];
+      hearth.temp = Math.min(hearth.maxTemp, hearth.temp + boost);
+    }
+    state.score += scoreGain;
+    spawnParticles(bel.x, bel.y, "#f59e0b", 12);
+    updateHud();
+  }
+
   canvas.addEventListener("mousedown", (e) => {
-    if (!state.running || state.gameOver || state.bladdersAvailable <= 0) return;
+    if (!state.running || state.gameOver) return;
     const pos = getCanvasPos(e);
+
+    // Direct pointer click on a confluent-canal bellows
+    for (let i = 0; i < state.bellows.length; i++) {
+      const bel = state.bellows[i];
+      const dx = pos.x - bel.x;
+      const dy = pos.y - bel.y;
+      if (dx * dx + dy * dy <= (bel.r + 8) * (bel.r + 8)) {
+        selectBellows(i);
+        pumpBellows(i);
+        return;
+      }
+    }
+
+    if (state.bladdersAvailable <= 0) return;
     for (let i = 0; i < state.bladders.length; i++) {
       const b = state.bladders[i];
       const dx = pos.x - b.x;
@@ -175,7 +212,40 @@
     state.dragStart = null;
     state.dragCurrent = null;
     state.activeBladderIndex = -1;
+    state.selectedBellowsIndex = 0;
+    state.heldKeys.clear();
     state.firstSuccess = false;
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (!state.running || state.gameOver || e.repeat) return;
+    state.heldKeys.add(e.code);
+
+    if (e.code === "Digit1") selectBellows(0);
+    else if (e.code === "Digit2") selectBellows(1);
+    else if (e.code === "Digit3") selectBellows(2);
+    else if (e.code === "ArrowUp" || e.code === "KeyW") {
+      selectBellows((state.selectedBellowsIndex + state.bellows.length - 1) % state.bellows.length);
+    } else if (e.code === "ArrowDown" || e.code === "KeyS") {
+      selectBellows((state.selectedBellowsIndex + 1) % state.bellows.length);
+    } else if (e.code === "Space" || e.code === "Enter") {
+      e.preventDefault();
+      pumpBellows(state.selectedBellowsIndex);
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    state.heldKeys.delete(e.code);
+  });
+
+  window.addEventListener("blur", () => {
+    state.heldKeys.clear();
+    state.dragStart = null;
+    state.dragCurrent = null;
+    if (state.activeBladderIndex >= 0 && state.bladders[state.activeBladderIndex]) {
+      state.bladders[state.activeBladderIndex].state = "idle";
+    }
+    state.activeBladderIndex = -1;
   });
 
   function reflectOffSegment(pulse, seg) {
@@ -479,8 +549,17 @@
     }
 
     // Confluent-canal bellows arrays (idle / selected / completed)
-    for (const bel of state.bellows) {
+    for (let i = 0; i < state.bellows.length; i++) {
+      const bel = state.bellows[i];
+      const isSelected = i === state.selectedBellowsIndex;
       const scale = 1 - bel.compression * 0.22;
+      if (isSelected) {
+        ctx.strokeStyle = "rgba(45, 212, 191, 0.55)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(bel.x, bel.y, bel.r + 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.fillStyle =
         bel.state === "selected" ? "#d97706" : bel.state === "completed" ? "#065f46" : "#b45309";
       ctx.strokeStyle =
@@ -494,7 +573,7 @@
       ctx.fillStyle = "#fef3c7";
       ctx.font = "bold 10px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("BELLOWS", bel.x, bel.y + 4);
+      ctx.fillText(`BELLOWS ${i + 1}`, bel.x, bel.y + 4);
     }
 
     // Linked hearths (idle / completed)
