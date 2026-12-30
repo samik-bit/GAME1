@@ -17,6 +17,7 @@
   const H = canvas.height;
 
   const state = {
+    level: 1,
     running: false,
     gameOver: false,
     completed: false,
@@ -25,6 +26,7 @@
     elapsed: 0,
     inBandTime: 0,
     inBandGoal: 12,
+    coolRateBase: 2.6,
     lastTime: 0,
     maxBladders: 3,
     bladdersAvailable: 3,
@@ -45,10 +47,13 @@
   };
 
   function initLevel() {
+    const isLevel2 = state.level === 2;
     state.score = 0;
-    state.cycle = 1;
+    state.cycle = state.level;
     state.elapsed = 0;
     state.inBandTime = 0;
+    state.inBandGoal = isLevel2 ? 18 : 12;
+    state.coolRateBase = isLevel2 ? 3.4 : 2.6;
     state.completed = false;
     state.bladdersAvailable = state.maxBladders;
     state.bladderRecharge = 0;
@@ -59,7 +64,7 @@
     state.activeBladderIndex = -1;
     state.selectedBellowsIndex = 0;
     state.heldKeys.clear();
-    state.firstSuccess = false;
+    state.firstSuccess = isLevel2;
 
     // Three linked forge hearths on the right side
     state.hearths = [
@@ -83,17 +88,30 @@
     ];
 
     // Angled bumper walls for indirect rebounds
-    state.bumpers = [
-      { id: 0, x1: 280, y1: 70, x2: 390, y2: 138, shape: "segment", state: "idle", resetState: "idle" },
-      { id: 1, x1: 280, y1: 470, x2: 390, y2: 402, shape: "segment", state: "idle", resetState: "idle" },
-      { id: 2, x1: 470, y1: 210, x2: 560, y2: 155, shape: "segment", state: "idle", resetState: "idle" },
-      { id: 3, x1: 470, y1: 330, x2: 560, y2: 385, shape: "segment", state: "idle", resetState: "idle" },
-      { id: 4, x1: 350, y1: 270, x2: 430, y2: 228, shape: "segment", state: "idle", resetState: "idle" },
-      { id: 5, x1: 350, y1: 270, x2: 430, y2: 312, shape: "segment", state: "idle", resetState: "idle" },
-    ];
-
-    // Guided starter stage: keep later silted floodgate lock hazards inactive
-    state.locks = [];
+    if (isLevel2) {
+      state.bumpers = [
+        { id: 0, x1: 240, y1: 68, x2: 355, y2: 128, shape: "segment", state: "idle", resetState: "idle" },
+        { id: 1, x1: 240, y1: 472, x2: 355, y2: 412, shape: "segment", state: "idle", resetState: "idle" },
+        { id: 2, x1: 430, y1: 185, x2: 535, y2: 130, shape: "segment", state: "idle", resetState: "idle" },
+        { id: 3, x1: 430, y1: 355, x2: 535, y2: 410, shape: "segment", state: "idle", resetState: "idle" },
+        { id: 4, x1: 330, y1: 270, x2: 435, y2: 270, shape: "segment", state: "idle", resetState: "idle" },
+      ];
+      state.locks = [
+        { x: 295, y: 190, w: 18, h: 58, baseY: 190, amp: 44, speed: 1.5, phase: 0 },
+        { x: 565, y: 270, w: 18, h: 68, baseY: 270, amp: 95, speed: 1.9, phase: 1.4 },
+      ];
+    } else {
+      state.bumpers = [
+        { id: 0, x1: 280, y1: 70, x2: 390, y2: 138, shape: "segment", state: "idle", resetState: "idle" },
+        { id: 1, x1: 280, y1: 470, x2: 390, y2: 402, shape: "segment", state: "idle", resetState: "idle" },
+        { id: 2, x1: 470, y1: 210, x2: 560, y2: 155, shape: "segment", state: "idle", resetState: "idle" },
+        { id: 3, x1: 470, y1: 330, x2: 560, y2: 385, shape: "segment", state: "idle", resetState: "idle" },
+        { id: 4, x1: 350, y1: 270, x2: 430, y2: 228, shape: "segment", state: "idle", resetState: "idle" },
+        { id: 5, x1: 350, y1: 270, x2: 430, y2: 312, shape: "segment", state: "idle", resetState: "idle" },
+      ];
+      // Guided starter stage: keep later silted floodgate lock hazards inactive
+      state.locks = [];
+    }
 
     updateHud();
   }
@@ -317,7 +335,7 @@
     // Cool hearths over time; linked hearths equalize slightly
     const coolRate = 2.6 + (state.cycle - 1) * 0.45;
     // Cool hearths over time
-    const coolRate = 2.6 + (state.cycle - 1) * 0.45;
+    const coolRate = state.coolRateBase + (state.cycle - state.level) * 0.4;
     for (const h of state.hearths) {
       h.temp = Math.max(0, h.temp - coolRate * dt);
       if (h.temp <= 0) {
@@ -453,9 +471,15 @@
   function triggerLevelComplete() {
     state.running = false;
     state.completed = true;
-    overlayTitle.textContent = "LEVEL 1 COMPLETE";
-    overlayDesc.innerHTML = `All three linked hearths sustained in-band for <strong>${state.inBandGoal}s</strong>!<br/>Score: <strong>${Math.floor(state.score)}</strong>`;
-    startBtn.textContent = "PLAY AGAIN";
+    if (state.level === 1) {
+      overlayTitle.textContent = "LEVEL 1 COMPLETE";
+      overlayDesc.innerHTML = `All three linked hearths sustained in-band for <strong>${state.inBandGoal}s</strong>!<br/>Score: <strong>${Math.floor(state.score)}</strong>`;
+      startBtn.textContent = "NEXT: LEVEL 2";
+    } else {
+      overlayTitle.textContent = "LEVEL 2 COMPLETE";
+      overlayDesc.innerHTML = `Split-lane dual-target forge sustained for <strong>${state.inBandGoal}s</strong>!<br/>Score: <strong>${Math.floor(state.score)}</strong>`;
+      startBtn.textContent = "PLAY LEVEL 1";
+    }
     overlay.classList.remove("hidden");
   }
 
@@ -713,7 +737,12 @@
     updateHud();
   }
 
-  startBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => {
+    if (state.completed) {
+      state.level = state.level === 1 ? 2 : 1;
+    }
+    startGame();
+  });
   retryBtn.addEventListener("click", startGame);
 
   initLevel();
