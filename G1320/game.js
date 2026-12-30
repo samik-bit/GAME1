@@ -19,10 +19,12 @@
   const state = {
     running: false,
     gameOver: false,
+    completed: false,
     score: 0,
     cycle: 1,
     elapsed: 0,
     inBandTime: 0,
+    inBandGoal: 12,
     lastTime: 0,
     maxBladders: 3,
     bladdersAvailable: 3,
@@ -47,6 +49,7 @@
     state.cycle = 1;
     state.elapsed = 0;
     state.inBandTime = 0;
+    state.completed = false;
     state.bladdersAvailable = state.maxBladders;
     state.bladderRecharge = 0;
     state.pulses = [];
@@ -96,9 +99,10 @@
   }
 
   function updateHud() {
+    if (state.completed || state.gameOver) return;
     cycleEl.textContent = String(state.cycle);
     scoreEl.textContent = String(Math.floor(state.score));
-    inBandEl.textContent = `${state.inBandTime.toFixed(1)}s`;
+    inBandEl.textContent = `${Math.min(state.inBandGoal, state.inBandTime).toFixed(1)} / ${state.inBandGoal}s`;
     bladderEl.textContent = `${state.bladdersAvailable} / ${state.maxBladders}`;
   }
 
@@ -335,6 +339,12 @@
     // Track simultaneous in-band time (all 3 hearths within 65°–95°)
     if (state.hearths.every((h) => h.temp >= 65 && h.temp <= 95)) {
       state.inBandTime += dt;
+      if (state.inBandTime >= state.inBandGoal) {
+        state.inBandTime = state.inBandGoal;
+        updateHud();
+        triggerLevelComplete();
+        return;
+      }
     }
 
     // Decay bellows compression visual
@@ -433,6 +443,15 @@
 
     state.score += dt * 10;
     updateHud();
+  }
+
+  function triggerLevelComplete() {
+    state.running = false;
+    state.completed = true;
+    overlayTitle.textContent = "LEVEL 1 COMPLETE";
+    overlayDesc.innerHTML = `All three linked hearths sustained in-band for <strong>${state.inBandGoal}s</strong>!<br/>Score: <strong>${Math.floor(state.score)}</strong>`;
+    startBtn.textContent = "PLAY AGAIN";
+    overlay.classList.remove("hidden");
   }
 
   function triggerGameOver(reason) {
@@ -684,7 +703,9 @@
     initLevel();
     state.running = true;
     state.gameOver = false;
+    state.completed = false;
     overlay.classList.add("hidden");
+    updateHud();
   }
 
   startBtn.addEventListener("click", startGame);
