@@ -157,7 +157,7 @@
       const bel = state.bellows[i];
       const dx = pos.x - bel.x;
       const dy = pos.y - bel.y;
-      if (dx * dx + dy * dy <= (bel.r + 8) * (bel.r + 8)) {
+      if (dx * dx + dy * dy <= bel.r * bel.r) {
         selectBellows(i);
         pumpBellows(i);
         return;
@@ -201,6 +201,7 @@
         vy: ny * speed,
         r: 9,
         rebounds: 0,
+        credited: false,
         life: 6.5,
       });
       state.bladdersAvailable -= 1;
@@ -393,10 +394,11 @@
         continue;
       }
 
-      // Confluent-canal bellows arrays (indirect rebounds only!)
+      // Confluent-canal bellows arrays (indirect rebounds only, prevent double credit)
       for (const bel of state.bellows) {
         const dist = Math.hypot(p.x - bel.x, p.y - bel.y);
-        if (dist <= p.r + bel.r) {
+        if (dist <= p.r + bel.r && !p.credited) {
+          p.credited = true;
           if (p.rebounds >= 1) {
             bel.compression = 1;
             state.firstSuccess = true;
