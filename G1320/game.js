@@ -503,6 +503,7 @@
   }
 
   function triggerLevelComplete() {
+    if (state.completed || state.gameOver) return;
     state.running = false;
     state.completed = true;
     if (state.level === 1) {
@@ -518,6 +519,7 @@
   }
 
   function triggerGameOver(reason) {
+    if (state.completed || state.gameOver) return;
     state.running = false;
     state.gameOver = true;
     overlayTitle.textContent = "FORGE EXTINGUISHED";
