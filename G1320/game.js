@@ -437,8 +437,6 @@
       }
     }
 
-    // Cool hearths over time; linked hearths equalize slightly
-    const coolRate = 2.6 + (state.cycle - 1) * 0.45;
     // Cool hearths over time
     if (state.warningCooldown > 0) state.warningCooldown = Math.max(0, state.warningCooldown - dt);
     const coolRate = state.coolRateBase + (state.cycle - state.level) * 0.4;
