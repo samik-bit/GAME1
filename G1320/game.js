@@ -6,6 +6,7 @@
   const overlayTitle = document.getElementById("overlayTitle");
   const overlayDesc = document.getElementById("overlayDesc");
   const startBtn = document.getElementById("startBtn");
+  const retryBtn = document.getElementById("retryBtn");
 
   const cycleEl = document.getElementById("cycleValue");
   const scoreEl = document.getElementById("scoreValue");
@@ -50,40 +51,40 @@
 
     // Three linked forge hearths on the right side
     state.hearths = [
-      { id: 0, x: 865, y: 140, temp: 82, maxTemp: 100, label: "NORTH HEARTH" },
-      { id: 1, x: 865, y: 290, temp: 82, maxTemp: 100, label: "CORE HEARTH" },
-      { id: 2, x: 865, y: 440, temp: 82, maxTemp: 100, label: "SOUTH HEARTH" },
+      { id: 0, x: 865, y: 130, temp: 82, maxTemp: 100, label: "NORTH HEARTH" },
+      { id: 1, x: 865, y: 270, temp: 82, maxTemp: 100, label: "CORE HEARTH" },
+      { id: 2, x: 865, y: 410, temp: 82, maxTemp: 100, label: "SOUTH HEARTH" },
     ];
 
     // Confluent-canal bellows arrays feeding the hearths
     state.bellows = [
-      { id: 0, x: 720, y: 140, r: 26, compression: 0, hearthIds: [0, 1] },
-      { id: 1, x: 720, y: 290, r: 26, compression: 0, hearthIds: [0, 1, 2] },
-      { id: 2, x: 720, y: 440, r: 26, compression: 0, hearthIds: [1, 2] },
+      { id: 0, x: 720, y: 130, r: 26, compression: 0, hearthIds: [0, 1] },
+      { id: 1, x: 720, y: 270, r: 26, compression: 0, hearthIds: [0, 1, 2] },
+      { id: 2, x: 720, y: 410, r: 26, compression: 0, hearthIds: [1, 2] },
     ];
 
     // Air bladders on the left side
     state.bladders = [
-      { x: 95, y: 155, r: 24 },
-      { x: 95, y: 290, r: 24 },
-      { x: 95, y: 425, r: 24 },
+      { x: 95, y: 145, r: 24 },
+      { x: 95, y: 270, r: 24 },
+      { x: 95, y: 395, r: 24 },
     ];
 
     // Angled bumper walls for indirect rebounds
     state.bumpers = [
-      { x1: 280, y1: 75, x2: 390, y2: 145 },
-      { x1: 280, y1: 505, x2: 390, y2: 435 },
-      { x1: 470, y1: 225, x2: 560, y2: 165 },
-      { x1: 470, y1: 355, x2: 560, y2: 415 },
-      { x1: 350, y1: 290, x2: 430, y2: 245 },
-      { x1: 350, y1: 290, x2: 430, y2: 335 },
+      { x1: 280, y1: 70, x2: 390, y2: 138 },
+      { x1: 280, y1: 470, x2: 390, y2: 402 },
+      { x1: 470, y1: 210, x2: 560, y2: 155 },
+      { x1: 470, y1: 330, x2: 560, y2: 385 },
+      { x1: 350, y1: 270, x2: 430, y2: 228 },
+      { x1: 350, y1: 270, x2: 430, y2: 312 },
     ];
 
     // Silted floodgate locks (moving hazards in the braided canals)
     state.locks = [
-      { x: 255, y: 210, w: 18, h: 64, baseY: 210, amp: 52, speed: 1.4, phase: 0 },
-      { x: 510, y: 290, w: 18, h: 72, baseY: 290, amp: 95, speed: 1.8, phase: 1.7 },
-      { x: 625, y: 215, w: 18, h: 60, baseY: 215, amp: 65, speed: 1.55, phase: 3.1 },
+      { x: 255, y: 195, w: 18, h: 60, baseY: 195, amp: 48, speed: 1.4, phase: 0 },
+      { x: 510, y: 270, w: 18, h: 68, baseY: 270, amp: 88, speed: 1.8, phase: 1.7 },
+      { x: 625, y: 205, w: 18, h: 56, baseY: 205, amp: 60, speed: 1.55, phase: 3.1 },
     ];
 
     updateHud();
@@ -343,7 +344,7 @@
     ctx.strokeStyle = "rgba(45, 212, 191, 0.14)";
     ctx.lineWidth = 28;
     ctx.lineCap = "round";
-    for (const y of [145, 290, 435]) {
+    for (const y of [135, 270, 405]) {
       ctx.beginPath();
       ctx.moveTo(70, y);
       ctx.bezierCurveTo(260, y + 30, 480, y - 30, 740, y);
@@ -492,12 +493,15 @@
     requestAnimationFrame(loop);
   }
 
-  startBtn.addEventListener("click", () => {
+  function startGame() {
     initLevel();
     state.running = true;
     state.gameOver = false;
     overlay.classList.add("hidden");
-  });
+  }
+
+  startBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
 
   initLevel();
   requestAnimationFrame(loop);
