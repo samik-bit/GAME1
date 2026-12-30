@@ -28,6 +28,7 @@
     dragStart: null,
     dragCurrent: null,
     activeBladderIndex: -1,
+    firstSuccess: false,
     pulses: [],
     particles: [],
     hearths: [],
@@ -48,6 +49,7 @@
     state.dragStart = null;
     state.dragCurrent = null;
     state.activeBladderIndex = -1;
+    state.firstSuccess = false;
 
     // Three linked forge hearths on the right side
     state.hearths = [
@@ -80,12 +82,8 @@
       { x1: 350, y1: 270, x2: 430, y2: 312 },
     ];
 
-    // Silted floodgate locks (moving hazards in the braided canals)
-    state.locks = [
-      { x: 255, y: 195, w: 18, h: 60, baseY: 195, amp: 48, speed: 1.4, phase: 0 },
-      { x: 510, y: 270, w: 18, h: 68, baseY: 270, amp: 88, speed: 1.8, phase: 1.7 },
-      { x: 625, y: 205, w: 18, h: 56, baseY: 205, amp: 60, speed: 1.55, phase: 3.1 },
-    ];
+    // Guided starter stage: keep later silted floodgate lock hazards inactive
+    state.locks = [];
 
     updateHud();
   }
@@ -171,6 +169,7 @@
     state.dragStart = null;
     state.dragCurrent = null;
     state.activeBladderIndex = -1;
+    state.firstSuccess = false;
   });
 
   function reflectOffSegment(pulse, seg) {
@@ -292,6 +291,7 @@
         if (dist <= p.r + bel.r) {
           if (p.rebounds >= 1) {
             bel.compression = 1;
+            state.firstSuccess = true;
             const boost = 22 + Math.min(18, (p.rebounds - 1) * 8);
             for (const hid of bel.hearthIds) {
               const hearth = state.hearths[hid];
@@ -337,18 +337,46 @@
   function draw() {
     ctx.clearRect(0, 0, W, H);
 
-    // Braided delta aqueduct background channels
-    ctx.fillStyle = "#091318";
+    // Low-contrast braided delta aqueducts background
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, "#071014");
+    bgGrad.addColorStop(0.5, "#0a171d");
+    bgGrad.addColorStop(1, "#071014");
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = "rgba(45, 212, 191, 0.14)";
-    ctx.lineWidth = 28;
+    // Subtle delta stonework grid
+    ctx.strokeStyle = "rgba(31, 59, 71, 0.22)";
+    ctx.lineWidth = 1;
+    for (let x = 40; x < W; x += 60) {
+      ctx.beginPath();
+      ctx.moveTo(x, 36);
+      ctx.lineTo(x, H - 36);
+      ctx.stroke();
+    }
+
+    // Calm braided water channels
+    ctx.strokeStyle = "rgba(20, 83, 95, 0.28)";
+    ctx.lineWidth = 34;
     ctx.lineCap = "round";
     for (const y of [135, 270, 405]) {
       ctx.beginPath();
       ctx.moveTo(70, y);
-      ctx.bezierCurveTo(260, y + 30, 480, y - 30, 740, y);
+      ctx.bezierCurveTo(260, y + 32, 480, y - 32, 740, y);
       ctx.stroke();
+    }
+
+    // Subtle animated water current lines
+    ctx.strokeStyle = "rgba(45, 212, 191, 0.08)";
+    ctx.lineWidth = 2;
+    const flowOffset = (state.elapsed * 24) % 80;
+    for (const y of [135, 270, 405]) {
+      for (let x = 90 + flowOffset; x < 700; x += 80) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 26, y);
+        ctx.stroke();
+      }
     }
 
     // Canal borders
@@ -478,6 +506,24 @@
       ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Guided starter hint (removed after first successful indirect hit)
+    if (state.running && !state.firstSuccess) {
+      ctx.fillStyle = "rgba(12, 26, 33, 0.88)";
+      ctx.strokeStyle = "#2dd4bf";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(150, 48, 430, 32);
+      ctx.strokeRect(150, 48, 430, 32);
+
+      ctx.fillStyle = "#e6f1f5";
+      ctx.font = "600 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        "Drag from an AIR bladder \u2192 bank off an amber bumper \u2192 hit BELLOWS",
+        365,
+        68
+      );
+    }
+
     ctx.globalAlpha = 1;
   }
 
