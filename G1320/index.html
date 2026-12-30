@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hydra Bellows — G1320</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="hud-bar">
+      <div class="title-group">
+        <h1>HYDRA BELLOWS</h1>
+        <span class="subtitle">Braided Delta Aqueducts</span>
+      </div>
+      <div class="stats-group">
+        <div class="stat-pill">
+          <span class="stat-label">CYCLE</span>
+          <span id="cycleValue" class="stat-value">1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">SCORE</span>
+          <span id="scoreValue" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">BLADDERS</span>
+          <span id="bladderValue" class="stat-value">3 / 3</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="gameCanvas" width="960" height="580"></canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <h2 id="overlayTitle">HYDRA BELLOWS</h2>
+          <p id="overlayDesc">
+            Compress air bladders into the braided aqueducts. Bank pulses off
+            <strong>angled bumper walls</strong> (indirect rebounds only!) to
+            pump the bellows arrays and sustain all three linked forge hearths.
+            Avoid <strong>silted floodgate locks</strong>.
+          </p>
+          <div class="controls-hint">
+            <span><strong>Aim &amp; Release:</strong> Click &amp; drag from any Air Bladder</span>
+            <span><strong>Rule:</strong> Must rebound off a bumper wall before hitting a Bellows</span>
+          </div>
+          <button id="startBtn" type="button">START FORGE</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,504 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlayTitle");
+  const overlayDesc = document.getElementById("overlayDesc");
+  const startBtn = document.getElementById("startBtn");
+
+  const cycleEl = document.getElementById("cycleValue");
+  const scoreEl = document.getElementById("scoreValue");
+  const bladderEl = document.getElementById("bladderValue");
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const state = {
+    running: false,
+    gameOver: false,
+    score: 0,
+    cycle: 1,
+    elapsed: 0,
+    lastTime: 0,
+    maxBladders: 3,
+    bladdersAvailable: 3,
+    bladderRecharge: 0,
+    dragStart: null,
+    dragCurrent: null,
+    activeBladderIndex: -1,
+    pulses: [],
+    particles: [],
+    hearths: [],
+    bellows: [],
+    bumpers: [],
+    locks: [],
+    bladders: [],
+  };
+
+  function initLevel() {
+    state.score = 0;
+    state.cycle = 1;
+    state.elapsed = 0;
+    state.bladdersAvailable = state.maxBladders;
+    state.bladderRecharge = 0;
+    state.pulses = [];
+    state.particles = [];
+    state.dragStart = null;
+    state.dragCurrent = null;
+    state.activeBladderIndex = -1;
+
+    // Three linked forge hearths on the right side
+    state.hearths = [
+      { id: 0, x: 865, y: 140, temp: 82, maxTemp: 100, label: "NORTH HEARTH" },
+      { id: 1, x: 865, y: 290, temp: 82, maxTemp: 100, label: "CORE HEARTH" },
+      { id: 2, x: 865, y: 440, temp: 82, maxTemp: 100, label: "SOUTH HEARTH" },
+    ];
+
+    // Confluent-canal bellows arrays feeding the hearths
+    state.bellows = [
+      { id: 0, x: 720, y: 140, r: 26, compression: 0, hearthIds: [0, 1] },
+      { id: 1, x: 720, y: 290, r: 26, compression: 0, hearthIds: [0, 1, 2] },
+      { id: 2, x: 720, y: 440, r: 26, compression: 0, hearthIds: [1, 2] },
+    ];
+
+    // Air bladders on the left side
+    state.bladders = [
+      { x: 95, y: 155, r: 24 },
+      { x: 95, y: 290, r: 24 },
+      { x: 95, y: 425, r: 24 },
+    ];
+
+    // Angled bumper walls for indirect rebounds
+    state.bumpers = [
+      { x1: 280, y1: 75, x2: 390, y2: 145 },
+      { x1: 280, y1: 505, x2: 390, y2: 435 },
+      { x1: 470, y1: 225, x2: 560, y2: 165 },
+      { x1: 470, y1: 355, x2: 560, y2: 415 },
+      { x1: 350, y1: 290, x2: 430, y2: 245 },
+      { x1: 350, y1: 290, x2: 430, y2: 335 },
+    ];
+
+    // Silted floodgate locks (moving hazards in the braided canals)
+    state.locks = [
+      { x: 255, y: 210, w: 18, h: 64, baseY: 210, amp: 52, speed: 1.4, phase: 0 },
+      { x: 510, y: 290, w: 18, h: 72, baseY: 290, amp: 95, speed: 1.8, phase: 1.7 },
+      { x: 625, y: 215, w: 18, h: 60, baseY: 215, amp: 65, speed: 1.55, phase: 3.1 },
+    ];
+
+    updateHud();
+  }
+
+  function updateHud() {
+    cycleEl.textContent = String(state.cycle);
+    scoreEl.textContent = String(Math.floor(state.score));
+    bladderEl.textContent = `${state.bladdersAvailable} / ${state.maxBladders}`;
+  }
+
+  function spawnParticles(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 110;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0.45 + Math.random() * 0.3,
+        maxLife: 0.75,
+        color,
+        r: 2 + Math.random() * 2.5,
+      });
+    }
+  }
+
+  function getCanvasPos(evt) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = W / rect.width;
+    const scaleY = H / rect.height;
+    return {
+      x: (evt.clientX - rect.left) * scaleX,
+      y: (evt.clientY - rect.top) * scaleY,
+    };
+  }
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (!state.running || state.gameOver || state.bladdersAvailable <= 0) return;
+    const pos = getCanvasPos(e);
+    for (let i = 0; i < state.bladders.length; i++) {
+      const b = state.bladders[i];
+      const dx = pos.x - b.x;
+      const dy = pos.y - b.y;
+      if (dx * dx + dy * dy <= (b.r + 14) * (b.r + 14)) {
+        state.activeBladderIndex = i;
+        state.dragStart = { x: b.x, y: b.y };
+        state.dragCurrent = pos;
+        break;
+      }
+    }
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!state.dragStart) return;
+    state.dragCurrent = getCanvasPos(e);
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (!state.dragStart || !state.dragCurrent) return;
+    const dx = state.dragCurrent.x - state.dragStart.x;
+    const dy = state.dragCurrent.y - state.dragStart.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > 14 && state.bladdersAvailable > 0) {
+      const speed = Math.min(480, Math.max(220, dist * 3.1));
+      const nx = dx / dist;
+      const ny = dy / dist;
+      state.pulses.push({
+        x: state.dragStart.x,
+        y: state.dragStart.y,
+        vx: nx * speed,
+        vy: ny * speed,
+        r: 9,
+        rebounds: 0,
+        life: 6.5,
+      });
+      state.bladdersAvailable -= 1;
+      spawnParticles(state.dragStart.x, state.dragStart.y, "#2dd4bf", 8);
+      updateHud();
+    }
+
+    state.dragStart = null;
+    state.dragCurrent = null;
+    state.activeBladderIndex = -1;
+  });
+
+  function reflectOffSegment(pulse, seg) {
+    const sx = seg.x2 - seg.x1;
+    const sy = seg.y2 - seg.y1;
+    const lenSq = sx * sx + sy * sy;
+    if (lenSq === 0) return false;
+
+    const t = Math.max(0, Math.min(1, ((pulse.x - seg.x1) * sx + (pulse.y - seg.y1) * sy) / lenSq));
+    const cx = seg.x1 + t * sx;
+    const cy = seg.y1 + t * sy;
+    const dx = pulse.x - cx;
+    const dy = pulse.y - cy;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist <= pulse.r + 4) {
+      const nx = dist > 0.0001 ? dx / dist : -sy / Math.sqrt(lenSq);
+      const ny = dist > 0.0001 ? dy / dist : sx / Math.sqrt(lenSq);
+      const dot = pulse.vx * nx + pulse.vy * ny;
+      if (dot < 0) {
+        pulse.vx -= 2 * dot * nx;
+        pulse.vy -= 2 * dot * ny;
+        pulse.x = cx + nx * (pulse.r + 5);
+        pulse.y = cy + ny * (pulse.r + 5);
+        pulse.rebounds += 1;
+        spawnParticles(cx, cy, "#fbbf24", 10);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function update(dt) {
+    state.elapsed += dt;
+    state.cycle = 1 + Math.floor(state.elapsed / 18);
+
+    // Recharge bladders
+    if (state.bladdersAvailable < state.maxBladders) {
+      state.bladderRecharge += dt;
+      if (state.bladderRecharge >= 2.2) {
+        state.bladderRecharge = 0;
+        state.bladdersAvailable += 1;
+      }
+    }
+
+    // Move silted floodgate locks
+    for (const lock of state.locks) {
+      lock.y = lock.baseY + Math.sin(state.elapsed * lock.speed + lock.phase) * lock.amp;
+    }
+
+    // Cool hearths over time; linked hearths equalize slightly
+    const coolRate = 2.6 + (state.cycle - 1) * 0.45;
+    for (const h of state.hearths) {
+      h.temp = Math.max(0, h.temp - coolRate * dt);
+      if (h.temp <= 0) {
+        triggerGameOver(`${h.label} went cold!`);
+        return;
+      }
+    }
+
+    // Decay bellows compression visual
+    for (const bel of state.bellows) {
+      bel.compression = Math.max(0, bel.compression - dt * 2.5);
+    }
+
+    // Update pulses
+    for (let i = state.pulses.length - 1; i >= 0; i--) {
+      const p = state.pulses[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        state.pulses.splice(i, 1);
+        continue;
+      }
+
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      // Canal top/bottom bounds
+      if (p.y - p.r < 36) {
+        p.y = 36 + p.r;
+        p.vy = Math.abs(p.vy);
+      } else if (p.y + p.r > H - 36) {
+        p.y = H - 36 - p.r;
+        p.vy = -Math.abs(p.vy);
+      }
+
+      if (p.x < 20 || p.x > W - 20) {
+        state.pulses.splice(i, 1);
+        continue;
+      }
+
+      // Angled bumper walls
+      for (const b of state.bumpers) {
+        reflectOffSegment(p, b);
+      }
+
+      // Silted floodgate locks
+      let clogged = false;
+      for (const lock of state.locks) {
+        if (
+          p.x + p.r > lock.x - lock.w / 2 &&
+          p.x - p.r < lock.x + lock.w / 2 &&
+          p.y + p.r > lock.y - lock.h / 2 &&
+          p.y - p.r < lock.y + lock.h / 2
+        ) {
+          clogged = true;
+          spawnParticles(p.x, p.y, "#78716c", 14);
+          break;
+        }
+      }
+      if (clogged) {
+        state.pulses.splice(i, 1);
+        continue;
+      }
+
+      // Confluent-canal bellows arrays (indirect rebounds only!)
+      for (const bel of state.bellows) {
+        const dist = Math.hypot(p.x - bel.x, p.y - bel.y);
+        if (dist <= p.r + bel.r) {
+          if (p.rebounds >= 1) {
+            bel.compression = 1;
+            const boost = 22 + Math.min(18, (p.rebounds - 1) * 8);
+            for (const hid of bel.hearthIds) {
+              const hearth = state.hearths[hid];
+              hearth.temp = Math.min(hearth.maxTemp, hearth.temp + boost);
+            }
+            state.score += 100 * p.rebounds;
+            spawnParticles(bel.x, bel.y, "#f59e0b", 16);
+          } else {
+            // Direct hit without rebound fizzles
+            spawnParticles(bel.x, bel.y, "#64748b", 8);
+          }
+          state.pulses.splice(i, 1);
+          break;
+        }
+      }
+    }
+
+    // Update particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.life -= dt;
+      if (pt.life <= 0) {
+        state.particles.splice(i, 1);
+        continue;
+      }
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+    }
+
+    state.score += dt * 10;
+    updateHud();
+  }
+
+  function triggerGameOver(reason) {
+    state.running = false;
+    state.gameOver = true;
+    overlayTitle.textContent = "FORGE EXTINGUISHED";
+    overlayDesc.innerHTML = `${reason}<br/>Final Score: <strong>${Math.floor(state.score)}</strong> &bull; Cycle <strong>${state.cycle}</strong>`;
+    startBtn.textContent = "REIGNITE FORGE";
+    overlay.classList.remove("hidden");
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Braided delta aqueduct background channels
+    ctx.fillStyle = "#091318";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = "rgba(45, 212, 191, 0.14)";
+    ctx.lineWidth = 28;
+    ctx.lineCap = "round";
+    for (const y of [145, 290, 435]) {
+      ctx.beginPath();
+      ctx.moveTo(70, y);
+      ctx.bezierCurveTo(260, y + 30, 480, y - 30, 740, y);
+      ctx.stroke();
+    }
+
+    // Canal borders
+    ctx.strokeStyle = "#1f3b47";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(20, 36);
+    ctx.lineTo(W - 20, 36);
+    ctx.moveTo(20, H - 36);
+    ctx.lineTo(W - 20, H - 36);
+    ctx.stroke();
+
+    // Linked pipe lines from bellows to hearths
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 5;
+    for (const bel of state.bellows) {
+      for (const hid of bel.hearthIds) {
+        const h = state.hearths[hid];
+        ctx.beginPath();
+        ctx.moveTo(bel.x + 20, bel.y);
+        ctx.lineTo(h.x - 28, h.y);
+        ctx.stroke();
+      }
+    }
+
+    // Angled bumper walls
+    for (const b of state.bumpers) {
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 8;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+    }
+
+    // Silted floodgate locks
+    for (const lock of state.locks) {
+      ctx.fillStyle = "#57534e";
+      ctx.strokeStyle = "#a8a29e";
+      ctx.lineWidth = 2;
+      ctx.fillRect(lock.x - lock.w / 2, lock.y - lock.h / 2, lock.w, lock.h);
+      ctx.strokeRect(lock.x - lock.w / 2, lock.y - lock.h / 2, lock.w, lock.h);
+    }
+
+    // Air bladders
+    for (let i = 0; i < state.bladders.length; i++) {
+      const b = state.bladders[i];
+      ctx.fillStyle = state.bladdersAvailable > 0 ? "#0f766e" : "#1e293b";
+      ctx.strokeStyle = "#2dd4bf";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ccfbf1";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("AIR", b.x, b.y + 4);
+    }
+
+    // Aiming line
+    if (state.dragStart && state.dragCurrent) {
+      ctx.strokeStyle = "rgba(45, 212, 191, 0.8)";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(state.dragStart.x, state.dragStart.y);
+      ctx.lineTo(state.dragCurrent.x, state.dragCurrent.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Confluent-canal bellows arrays
+    for (const bel of state.bellows) {
+      const scale = 1 - bel.compression * 0.22;
+      ctx.fillStyle = "#b45309";
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(bel.x, bel.y, bel.r * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#fef3c7";
+      ctx.font = "bold 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("BELLOWS", bel.x, bel.y + 4);
+    }
+
+    // Linked hearths
+    for (const h of state.hearths) {
+      const ratio = h.temp / h.maxTemp;
+      const color = ratio > 0.5 ? "#f59e0b" : ratio > 0.25 ? "#ef4444" : "#dc2626";
+      ctx.fillStyle = "#1c1917";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.font = "bold 13px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${Math.ceil(h.temp)}°`, h.x, h.y + 5);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "10px Segoe UI, sans-serif";
+      ctx.fillText(h.label, h.x, h.y + 44);
+    }
+
+    // Air pulses
+    for (const p of state.pulses) {
+      ctx.fillStyle = p.rebounds >= 1 ? "#fbbf24" : "#2dd4bf";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Particles
+    for (const pt of state.particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(timestamp) {
+    if (!state.lastTime) state.lastTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - state.lastTime) / 1000);
+    state.lastTime = timestamp;
+
+    if (state.running && !state.gameOver) {
+      update(dt);
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  startBtn.addEventListener("click", () => {
+    initLevel();
+    state.running = true;
+    state.gameOver = false;
+    overlay.classList.add("hidden");
+  });
+
+  initLevel();
+  requestAnimationFrame(loop);
+})();
