@@ -16,9 +16,21 @@
   const W = canvas.width;
   const H = canvas.height;
 
-  const LEVEL_RULES = {
-    1: { requireIndirectOnly: false },
-    2: { requireIndirectOnly: true },
+  const LEVEL_CONFIGS = {
+    1: {
+      inBandGoal: 12,
+      coolRateBase: 2.6,
+      bladderRechargeTime: 2.2,
+      requireIndirectOnly: false,
+      lockCycle: 6.0,
+    },
+    2: {
+      inBandGoal: 16,
+      coolRateBase: 3.1,
+      bladderRechargeTime: 1.85,
+      requireIndirectOnly: true,
+      lockCycle: 6.0,
+    },
   };
 
   const state = {
@@ -32,6 +44,7 @@
     inBandTime: 0,
     inBandGoal: 12,
     coolRateBase: 2.6,
+    bladderRechargeTime: 2.2,
     lastTime: 0,
     maxBladders: 3,
     bladdersAvailable: 3,
@@ -53,12 +66,14 @@
 
   function initLevel() {
     const isLevel2 = state.level === 2;
+    const cfg = LEVEL_CONFIGS[state.level] || LEVEL_CONFIGS[1];
     state.score = 0;
     state.cycle = state.level;
     state.elapsed = 0;
     state.inBandTime = 0;
-    state.inBandGoal = isLevel2 ? 18 : 12;
-    state.coolRateBase = isLevel2 ? 3.4 : 2.6;
+    state.inBandGoal = cfg.inBandGoal;
+    state.coolRateBase = cfg.coolRateBase;
+    state.bladderRechargeTime = cfg.bladderRechargeTime;
     state.completed = false;
     state.bladdersAvailable = state.maxBladders;
     state.bladderRecharge = 0;
@@ -162,7 +177,7 @@
   }
 
   function pumpBellows(index, boost = 16, scoreGain = 50) {
-    if (LEVEL_RULES[state.level]?.requireIndirectOnly) {
+    if (LEVEL_CONFIGS[state.level]?.requireIndirectOnly) {
       const bel = state.bellows[index];
       if (bel) spawnParticles(bel.x, bel.y, "#64748b", 6);
       return;
@@ -328,7 +343,7 @@
     // Recharge bladders
     if (state.bladdersAvailable < state.maxBladders) {
       state.bladderRecharge += dt;
-      if (state.bladderRecharge >= 2.2) {
+      if (state.bladderRecharge >= state.bladderRechargeTime) {
         state.bladderRecharge = 0;
         state.bladdersAvailable += 1;
         for (const b of state.bladders) {
