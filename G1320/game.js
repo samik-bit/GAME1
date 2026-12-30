@@ -53,33 +53,33 @@
 
     // Three linked forge hearths on the right side
     state.hearths = [
-      { id: 0, x: 865, y: 130, temp: 82, maxTemp: 100, label: "NORTH HEARTH" },
-      { id: 1, x: 865, y: 270, temp: 82, maxTemp: 100, label: "CORE HEARTH" },
-      { id: 2, x: 865, y: 410, temp: 82, maxTemp: 100, label: "SOUTH HEARTH" },
+      { id: 0, x: 865, y: 130, r: 28, shape: "circle", state: "idle", temp: 82, maxTemp: 100, resetTemp: 82, label: "NORTH HEARTH" },
+      { id: 1, x: 865, y: 270, r: 28, shape: "circle", state: "idle", temp: 82, maxTemp: 100, resetTemp: 82, label: "CORE HEARTH" },
+      { id: 2, x: 865, y: 410, r: 28, shape: "circle", state: "idle", temp: 82, maxTemp: 100, resetTemp: 82, label: "SOUTH HEARTH" },
     ];
 
     // Confluent-canal bellows arrays feeding the hearths
     state.bellows = [
-      { id: 0, x: 720, y: 130, r: 26, compression: 0, hearthIds: [0, 1] },
-      { id: 1, x: 720, y: 270, r: 26, compression: 0, hearthIds: [0, 1, 2] },
-      { id: 2, x: 720, y: 410, r: 26, compression: 0, hearthIds: [1, 2] },
+      { id: 0, x: 720, y: 130, r: 26, shape: "circle", state: "idle", compression: 0, resetCompression: 0, hearthIds: [0, 1] },
+      { id: 1, x: 720, y: 270, r: 26, shape: "circle", state: "idle", compression: 0, resetCompression: 0, hearthIds: [0, 1, 2] },
+      { id: 2, x: 720, y: 410, r: 26, shape: "circle", state: "idle", compression: 0, resetCompression: 0, hearthIds: [1, 2] },
     ];
 
     // Air bladders on the left side
     state.bladders = [
-      { x: 95, y: 145, r: 24 },
-      { x: 95, y: 270, r: 24 },
-      { x: 95, y: 395, r: 24 },
+      { id: 0, x: 95, y: 145, r: 24, shape: "circle", state: "idle", resetState: "idle" },
+      { id: 1, x: 95, y: 270, r: 24, shape: "circle", state: "idle", resetState: "idle" },
+      { id: 2, x: 95, y: 395, r: 24, shape: "circle", state: "idle", resetState: "idle" },
     ];
 
     // Angled bumper walls for indirect rebounds
     state.bumpers = [
-      { x1: 280, y1: 70, x2: 390, y2: 138 },
-      { x1: 280, y1: 470, x2: 390, y2: 402 },
-      { x1: 470, y1: 210, x2: 560, y2: 155 },
-      { x1: 470, y1: 330, x2: 560, y2: 385 },
-      { x1: 350, y1: 270, x2: 430, y2: 228 },
-      { x1: 350, y1: 270, x2: 430, y2: 312 },
+      { id: 0, x1: 280, y1: 70, x2: 390, y2: 138, shape: "segment", state: "idle", resetState: "idle" },
+      { id: 1, x1: 280, y1: 470, x2: 390, y2: 402, shape: "segment", state: "idle", resetState: "idle" },
+      { id: 2, x1: 470, y1: 210, x2: 560, y2: 155, shape: "segment", state: "idle", resetState: "idle" },
+      { id: 3, x1: 470, y1: 330, x2: 560, y2: 385, shape: "segment", state: "idle", resetState: "idle" },
+      { id: 4, x1: 350, y1: 270, x2: 430, y2: 228, shape: "segment", state: "idle", resetState: "idle" },
+      { id: 5, x1: 350, y1: 270, x2: 430, y2: 312, shape: "segment", state: "idle", resetState: "idle" },
     ];
 
     // Guided starter stage: keep later silted floodgate lock hazards inactive
@@ -130,6 +130,7 @@
       const dy = pos.y - b.y;
       if (dx * dx + dy * dy <= (b.r + 14) * (b.r + 14)) {
         state.activeBladderIndex = i;
+        b.state = "selected";
         state.dragStart = { x: b.x, y: b.y };
         state.dragCurrent = pos;
         break;
@@ -162,8 +163,13 @@
         life: 6.5,
       });
       state.bladdersAvailable -= 1;
+      if (state.activeBladderIndex >= 0) {
+        state.bladders[state.activeBladderIndex].state = "completed";
+      }
       spawnParticles(state.dragStart.x, state.dragStart.y, "#2dd4bf", 8);
       updateHud();
+    } else if (state.activeBladderIndex >= 0) {
+      state.bladders[state.activeBladderIndex].state = "idle";
     }
 
     state.dragStart = null;
@@ -195,6 +201,7 @@
         pulse.x = cx + nx * (pulse.r + 5);
         pulse.y = cy + ny * (pulse.r + 5);
         pulse.rebounds += 1;
+        seg.state = "completed";
         spawnParticles(cx, cy, "#fbbf24", 10);
         return true;
       }
@@ -212,6 +219,9 @@
       if (state.bladderRecharge >= 2.2) {
         state.bladderRecharge = 0;
         state.bladdersAvailable += 1;
+        for (const b of state.bladders) {
+          if (b.state === "completed") b.state = "idle";
+        }
       }
     }
 
@@ -222,8 +232,10 @@
 
     // Cool hearths over time; linked hearths equalize slightly
     const coolRate = 2.6 + (state.cycle - 1) * 0.45;
+    // Update hearth & bellows states
     for (const h of state.hearths) {
       h.temp = Math.max(0, h.temp - coolRate * dt);
+      h.state = h.temp >= 90 ? "completed" : "idle";
       if (h.temp <= 0) {
         triggerGameOver(`${h.label} went cold!`);
         return;
@@ -233,6 +245,8 @@
     // Decay bellows compression visual
     for (const bel of state.bellows) {
       bel.compression = Math.max(0, bel.compression - dt * 2.5);
+      const allStoked = bel.hearthIds.every((id) => state.hearths[id].temp >= 90);
+      bel.state = bel.compression > 0.15 ? "selected" : allStoked ? "completed" : "idle";
     }
 
     // Update pulses
@@ -402,10 +416,11 @@
       }
     }
 
-    // Angled bumper walls
+    // Angled bumper walls (idle / selected / completed)
     for (const b of state.bumpers) {
-      ctx.strokeStyle = "#f59e0b";
-      ctx.lineWidth = 8;
+      ctx.strokeStyle =
+        b.state === "completed" ? "#34d399" : b.state === "selected" ? "#fef08a" : "#f59e0b";
+      ctx.lineWidth = b.state === "selected" ? 10 : 8;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(b.x1, b.y1);
@@ -422,21 +437,33 @@
       ctx.strokeRect(lock.x - lock.w / 2, lock.y - lock.h / 2, lock.w, lock.h);
     }
 
-    // Air bladders
+    // Air bladders (idle / selected / completed)
     for (let i = 0; i < state.bladders.length; i++) {
       const b = state.bladders[i];
-      ctx.fillStyle = state.bladdersAvailable > 0 ? "#0f766e" : "#1e293b";
-      ctx.strokeStyle = "#2dd4bf";
-      ctx.lineWidth = 3;
+      if (b.state === "selected") {
+        ctx.strokeStyle = "rgba(94, 234, 212, 0.55)";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r + 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle =
+        b.state === "completed" || state.bladdersAvailable <= 0
+          ? "#1e293b"
+          : b.state === "selected"
+          ? "#14b8a6"
+          : "#0f766e";
+      ctx.strokeStyle = b.state === "selected" ? "#99f6e4" : "#2dd4bf";
+      ctx.lineWidth = b.state === "selected" ? 4 : 3;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#ccfbf1";
+      ctx.fillStyle = b.state === "completed" ? "#94a3b8" : "#ccfbf1";
       ctx.font = "bold 11px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("AIR", b.x, b.y + 4);
+      ctx.fillText(b.state === "completed" ? "WAIT" : "AIR", b.x, b.y + 4);
     }
 
     // Aiming line
@@ -451,12 +478,14 @@
       ctx.setLineDash([]);
     }
 
-    // Confluent-canal bellows arrays
+    // Confluent-canal bellows arrays (idle / selected / completed)
     for (const bel of state.bellows) {
       const scale = 1 - bel.compression * 0.22;
-      ctx.fillStyle = "#b45309";
-      ctx.strokeStyle = "#fbbf24";
-      ctx.lineWidth = 3;
+      ctx.fillStyle =
+        bel.state === "selected" ? "#d97706" : bel.state === "completed" ? "#065f46" : "#b45309";
+      ctx.strokeStyle =
+        bel.state === "selected" ? "#fef08a" : bel.state === "completed" ? "#34d399" : "#fbbf24";
+      ctx.lineWidth = bel.state === "selected" ? 4 : 3;
       ctx.beginPath();
       ctx.arc(bel.x, bel.y, bel.r * scale, 0, Math.PI * 2);
       ctx.fill();
@@ -468,15 +497,22 @@
       ctx.fillText("BELLOWS", bel.x, bel.y + 4);
     }
 
-    // Linked hearths
+    // Linked hearths (idle / completed)
     for (const h of state.hearths) {
       const ratio = h.temp / h.maxTemp;
-      const color = ratio > 0.5 ? "#f59e0b" : ratio > 0.25 ? "#ef4444" : "#dc2626";
+      const color =
+        h.state === "completed"
+          ? "#34d399"
+          : ratio > 0.5
+          ? "#f59e0b"
+          : ratio > 0.25
+          ? "#ef4444"
+          : "#dc2626";
       ctx.fillStyle = "#1c1917";
       ctx.strokeStyle = color;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = h.state === "completed" ? 4 : 3;
       ctx.beginPath();
-      ctx.arc(h.x, h.y, 28, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
