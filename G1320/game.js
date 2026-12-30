@@ -15,6 +15,10 @@
 
   const W = canvas.width;
   const H = canvas.height;
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const LEVEL_CONFIGS = {
     1: {
@@ -95,9 +99,9 @@
 
     // Confluent-canal bellows arrays feeding the hearths
     state.bellows = [
-      { id: 0, x: 720, y: 130, r: 26, shape: "circle", state: "idle", compression: 0, resetCompression: 0, hearthIds: [0, 1] },
-      { id: 1, x: 720, y: 270, r: 26, shape: "circle", state: "idle", compression: 0, resetCompression: 0, hearthIds: [0, 1, 2] },
-      { id: 2, x: 720, y: 410, r: 26, shape: "circle", state: "idle", compression: 0, resetCompression: 0, hearthIds: [1, 2] },
+      { id: 0, x: 720, y: 130, r: 26, shape: "circle", state: "idle", compression: 0, resetCompression: 0, feedback: null, feedbackTimer: 0, hearthIds: [0, 1] },
+      { id: 1, x: 720, y: 270, r: 26, shape: "circle", state: "idle", compression: 0, resetCompression: 0, feedback: null, feedbackTimer: 0, hearthIds: [0, 1, 2] },
+      { id: 2, x: 720, y: 410, r: 26, shape: "circle", state: "idle", compression: 0, resetCompression: 0, feedback: null, feedbackTimer: 0, hearthIds: [1, 2] },
     ];
 
     // Air bladders on the left side
@@ -145,6 +149,7 @@
   }
 
   function spawnParticles(x, y, color, count = 10) {
+    if (prefersReducedMotion) return;
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 40 + Math.random() * 110;
@@ -177,14 +182,17 @@
   }
 
   function pumpBellows(index, boost = 16, scoreGain = 50) {
-    if (LEVEL_CONFIGS[state.level]?.requireIndirectOnly) {
-      const bel = state.bellows[index];
-      if (bel) spawnParticles(bel.x, bel.y, "#64748b", 6);
-      return;
-    }
     const bel = state.bellows[index];
     if (!bel) return;
+    if (LEVEL_CONFIGS[state.level]?.requireIndirectOnly) {
+      bel.feedback = "invalid";
+      bel.feedbackTimer = 0.45;
+      spawnParticles(bel.x, bel.y, "#ef4444", 6);
+      return;
+    }
     bel.compression = 1;
+    bel.feedback = "success";
+    bel.feedbackTimer = 0.45;
     state.firstSuccess = true;
     for (const hid of bel.hearthIds) {
       const hearth = state.hearths[hid];
@@ -403,9 +411,13 @@
       }
     }
 
-    // Decay bellows compression visual
+    // Decay bellows compression visual and feedback timer
     for (const bel of state.bellows) {
       bel.compression = Math.max(0, bel.compression - dt * 2.5);
+      if (bel.feedbackTimer > 0) {
+        bel.feedbackTimer = Math.max(0, bel.feedbackTimer - dt);
+        if (bel.feedbackTimer === 0) bel.feedback = null;
+      }
       const allStoked = bel.hearthIds.every((id) => state.hearths[id].temp >= 90);
       bel.state = bel.compression > 0.15 ? "selected" : allStoked ? "completed" : "idle";
     }
@@ -468,6 +480,8 @@
           p.credited = true;
           if (p.rebounds >= 1) {
             bel.compression = 1;
+            bel.feedback = "success";
+            bel.feedbackTimer = 0.45;
             state.firstSuccess = true;
             const boost = 22 + Math.min(18, (p.rebounds - 1) * 8);
             for (const hid of bel.hearthIds) {
@@ -478,7 +492,9 @@
             spawnParticles(bel.x, bel.y, "#f59e0b", 16);
           } else {
             // Direct hit without rebound fizzles
-            spawnParticles(bel.x, bel.y, "#64748b", 8);
+            bel.feedback = "invalid";
+            bel.feedbackTimer = 0.45;
+            spawnParticles(bel.x, bel.y, "#ef4444", 8);
           }
           state.pulses.splice(i, 1);
           break;
@@ -560,10 +576,10 @@
       ctx.stroke();
     }
 
-    // Subtle animated water current lines
+    // Subtle animated water current lines (respects reduced motion)
     ctx.strokeStyle = "rgba(45, 212, 191, 0.08)";
     ctx.lineWidth = 2;
-    const flowOffset = (state.elapsed * 24) % 80;
+    const flowOffset = prefersReducedMotion ? 0 : (state.elapsed * 24) % 80;
     for (const y of [135, 270, 405]) {
       for (let x = 90 + flowOffset; x < 700; x += 80) {
         ctx.beginPath();
@@ -674,12 +690,24 @@
       ctx.setLineDash([]);
     }
 
-    // Confluent-canal bellows arrays (idle / selected / completed)
+    // Confluent-canal bellows arrays (idle / selected / completed + success/invalid cue)
     for (let i = 0; i < state.bellows.length; i++) {
       const bel = state.bellows[i];
       const isSelected = i === state.selectedBellowsIndex;
-      const scale = 1 - bel.compression * 0.22;
-      if (isSelected) {
+      const scale = prefersReducedMotion ? 1 : 1 - bel.compression * 0.22;
+      if (bel.feedback === "success") {
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(bel.x, bel.y, bel.r + 9, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (bel.feedback === "invalid") {
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(bel.x, bel.y, bel.r + 9, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (isSelected) {
         ctx.strokeStyle = "rgba(45, 212, 191, 0.55)";
         ctx.lineWidth = 4;
         ctx.beginPath();
