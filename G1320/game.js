@@ -10,6 +10,7 @@
 
   const cycleEl = document.getElementById("cycleValue");
   const scoreEl = document.getElementById("scoreValue");
+  const inBandEl = document.getElementById("inBandValue");
   const bladderEl = document.getElementById("bladderValue");
 
   const W = canvas.width;
@@ -21,6 +22,7 @@
     score: 0,
     cycle: 1,
     elapsed: 0,
+    inBandTime: 0,
     lastTime: 0,
     maxBladders: 3,
     bladdersAvailable: 3,
@@ -44,6 +46,7 @@
     state.score = 0;
     state.cycle = 1;
     state.elapsed = 0;
+    state.inBandTime = 0;
     state.bladdersAvailable = state.maxBladders;
     state.bladderRecharge = 0;
     state.pulses = [];
@@ -95,6 +98,7 @@
   function updateHud() {
     cycleEl.textContent = String(state.cycle);
     scoreEl.textContent = String(Math.floor(state.score));
+    inBandEl.textContent = `${state.inBandTime.toFixed(1)}s`;
     bladderEl.textContent = `${state.bladdersAvailable} / ${state.maxBladders}`;
   }
 
@@ -302,14 +306,34 @@
 
     // Cool hearths over time; linked hearths equalize slightly
     const coolRate = 2.6 + (state.cycle - 1) * 0.45;
-    // Update hearth & bellows states
+    // Cool hearths over time
+    const coolRate = 2.6 + (state.cycle - 1) * 0.45;
     for (const h of state.hearths) {
       h.temp = Math.max(0, h.temp - coolRate * dt);
-      h.state = h.temp >= 90 ? "completed" : "idle";
       if (h.temp <= 0) {
         triggerGameOver(`${h.label} went cold!`);
         return;
       }
+    }
+
+    // Transfer a fraction of heat between linked neighbour hearths (0 <-> 1 <-> 2)
+    const transferRate = 0.18;
+    const deltas = [0, 0, 0];
+    for (let i = 0; i < state.hearths.length - 1; i++) {
+      const diff = state.hearths[i].temp - state.hearths[i + 1].temp;
+      const flow = diff * transferRate * dt;
+      deltas[i] -= flow;
+      deltas[i + 1] += flow;
+    }
+    for (let i = 0; i < state.hearths.length; i++) {
+      const h = state.hearths[i];
+      h.temp = Math.max(0, Math.min(h.maxTemp, h.temp + deltas[i]));
+      h.state = h.temp >= 65 && h.temp <= 95 ? "completed" : "idle";
+    }
+
+    // Track simultaneous in-band time (all 3 hearths within 65°–95°)
+    if (state.hearths.every((h) => h.temp >= 65 && h.temp <= 95)) {
+      state.inBandTime += dt;
     }
 
     // Decay bellows compression visual
