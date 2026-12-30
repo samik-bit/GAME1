@@ -31,3 +31,13 @@ Single-screen 2D Resource Management game set inside braided delta aqueducts.
   - Any hearth dropping to `0°` triggers `FORGE EXTINGUISHED` with exact reason (`<HEARTH> went cold!`).
 - **Three Restarts:**
   - `RETRY` / `R` resets the current stage cleanly; `PLAY AGAIN` after L2 win restores L1 (`state.level = 1`) with a single `requestAnimationFrame` loop.
+
+## Release Notes (Step 20)
+
+- **Controls:**
+  - **Pointer:** Click `BELLOWS` (Level 1) to pump; click & drag from `AIR` bladders to fire pulses off angled bumper walls (Level 1 & Level 2).
+  - **Keyboard:** `1/2/3` or `W/S`/`ArrowUp/ArrowDown` to select bellows, `Space`/`Enter` to pump (Level 1), `R` to retry, `M` to mute.
+- **Winning Steps:**
+  - **Level 1:** Keep all 3 linked hearths within `65°–95°` for `12.0s` → click `NEXT: LEVEL 2`.
+  - **Level 2:** Bank `AIR` pulses off split-lane angled bumper walls into `BELLOWS` while avoiding active silted floodgate locks; keep all 3 hearths within `65°–95°` for `16.0s` → `LEVEL 2 COMPLETE`.
+- **AI Assistance & Team Changes:** Built iteratively across Steps 01–20 with AI assistance; all assets and code are self-contained in `G1320/` using relative paths (`index.html`, `style.css`, `game.js`, `README.md`) with no debug overlays.
