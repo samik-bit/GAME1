@@ -7,6 +7,7 @@
   const overlayDesc = document.getElementById("overlayDesc");
   const startBtn = document.getElementById("startBtn");
   const retryBtn = document.getElementById("retryBtn");
+  const muteBtn = document.getElementById("muteBtn");
 
   const cycleEl = document.getElementById("cycleValue");
   const scoreEl = document.getElementById("scoreValue");
@@ -50,6 +51,9 @@
     coolRateBase: 2.6,
     bladderRechargeTime: 2.2,
     lastTime: 0,
+    muted: false,
+    audioCtx: null,
+    warningCooldown: 0,
     maxBladders: 3,
     bladdersAvailable: 3,
     bladderRecharge: 0,
@@ -148,6 +152,61 @@
     bladderEl.textContent = `${state.bladdersAvailable} / ${state.maxBladders}`;
   }
 
+  function ensureAudio() {
+    if (!state.audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      state.audioCtx = new Ctx();
+    }
+    if (state.audioCtx && state.audioCtx.state === "suspended") {
+      state.audioCtx.resume();
+    }
+  }
+
+  function playCue(type) {
+    if (state.muted) return;
+    ensureAudio();
+    const ctxAudio = state.audioCtx;
+    if (!ctxAudio) return;
+
+    const now = ctxAudio.currentTime;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+
+    if (type === "valid") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(660, now + 0.11);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    } else if (type === "warning") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(165, now + 0.14);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } else if (type === "complete") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.09);
+      osc.frequency.setValueAtTime(783.99, now + 0.18);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      osc.start(now);
+      osc.stop(now + 0.34);
+    }
+  }
+
+  function toggleMute() {
+    state.muted = !state.muted;
+    muteBtn.textContent = state.muted ? "SOUND: OFF" : "SOUND: ON";
+  }
+
   function spawnParticles(x, y, color, count = 10) {
     if (prefersReducedMotion) return;
     for (let i = 0; i < count; i++) {
@@ -194,6 +253,7 @@
     bel.feedback = "success";
     bel.feedbackTimer = 0.45;
     state.firstSuccess = true;
+    playCue("valid");
     for (const hid of bel.hearthIds) {
       const hearth = state.hearths[hid];
       hearth.temp = Math.min(hearth.maxTemp, hearth.temp + boost);
@@ -281,6 +341,10 @@
     if (e.repeat) return;
     if (e.code === "KeyR") {
       startGame();
+      return;
+    }
+    if (e.code === "KeyM") {
+      toggleMute();
       return;
     }
     if (!state.running || state.gameOver || state.completed) return;
@@ -376,9 +440,14 @@
     // Cool hearths over time; linked hearths equalize slightly
     const coolRate = 2.6 + (state.cycle - 1) * 0.45;
     // Cool hearths over time
+    if (state.warningCooldown > 0) state.warningCooldown = Math.max(0, state.warningCooldown - dt);
     const coolRate = state.coolRateBase + (state.cycle - state.level) * 0.4;
     for (const h of state.hearths) {
       h.temp = Math.max(0, h.temp - coolRate * dt);
+      if (h.temp > 0 && h.temp < 30 && state.warningCooldown === 0) {
+        state.warningCooldown = 1.8;
+        playCue("warning");
+      }
       if (h.temp <= 0) {
         triggerGameOver(`${h.label} went cold!`);
         return;
@@ -489,6 +558,7 @@
               hearth.temp = Math.min(hearth.maxTemp, hearth.temp + boost);
             }
             state.score += 100 * p.rebounds;
+            playCue("valid");
             spawnParticles(bel.x, bel.y, "#f59e0b", 16);
           } else {
             // Direct hit without rebound fizzles
@@ -522,6 +592,7 @@
     if (state.completed || state.gameOver) return;
     state.running = false;
     state.completed = true;
+    playCue("complete");
     if (state.level === 1) {
       overlayTitle.textContent = "LEVEL 1 COMPLETE";
       overlayDesc.innerHTML = `All three linked hearths sustained in-band for <strong>${state.inBandGoal}s</strong>!<br/>Score: <strong>${Math.floor(state.score)}</strong>`;
@@ -824,6 +895,7 @@
     startGame();
   });
   retryBtn.addEventListener("click", startGame);
+  muteBtn.addEventListener("click", toggleMute);
 
   initLevel();
   requestAnimationFrame(loop);

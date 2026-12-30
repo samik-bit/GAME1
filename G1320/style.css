@@ -200,12 +200,19 @@ body {
   color: var(--text);
 }
 
+.footer-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#muteBtn,
 #retryBtn {
   background: rgba(45, 212, 191, 0.14);
   color: var(--teal);
   border: 1px solid var(--teal);
   border-radius: 7px;
-  padding: 7px 16px;
+  padding: 7px 14px;
   font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -214,6 +221,7 @@ body {
   transition: background 0.12s ease, color 0.12s ease;
 }
 
+#muteBtn:hover,
 #retryBtn:hover {
   background: var(--teal);
   color: #06211e;
