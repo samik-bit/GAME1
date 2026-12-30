@@ -600,7 +600,7 @@
     } else {
       overlayTitle.textContent = "LEVEL 2 COMPLETE";
       overlayDesc.innerHTML = `Split-lane dual-target forge sustained for <strong>${state.inBandGoal}s</strong>!<br/>Score: <strong>${Math.floor(state.score)}</strong>`;
-      startBtn.textContent = "PLAY LEVEL 1";
+      startBtn.textContent = "PLAY AGAIN";
     }
     overlay.classList.remove("hidden");
   }
@@ -610,8 +610,8 @@
     state.running = false;
     state.gameOver = true;
     overlayTitle.textContent = "FORGE EXTINGUISHED";
-    overlayDesc.innerHTML = `${reason}<br/>Final Score: <strong>${Math.floor(state.score)}</strong> &bull; Cycle <strong>${state.cycle}</strong>`;
-    startBtn.textContent = "REIGNITE FORGE";
+    overlayDesc.innerHTML = `${reason}<br/>Final Score: <strong>${Math.floor(state.score)}</strong> &bull; Level <strong>${state.level}</strong>`;
+    startBtn.textContent = `RETRY LEVEL ${state.level}`;
     overlay.classList.remove("hidden");
   }
 
