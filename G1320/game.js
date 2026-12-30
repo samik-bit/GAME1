@@ -227,7 +227,12 @@
   });
 
   window.addEventListener("keydown", (e) => {
-    if (!state.running || state.gameOver || e.repeat) return;
+    if (e.repeat) return;
+    if (e.code === "KeyR") {
+      startGame();
+      return;
+    }
+    if (!state.running || state.gameOver || state.completed) return;
     state.heldKeys.add(e.code);
 
     if (e.code === "Digit1") selectBellows(0);
